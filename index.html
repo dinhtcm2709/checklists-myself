@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="vi" data-theme="pink" data-dark="0">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checklist</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Checklist">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fff5f8">
+<meta name="format-detection" content="telephone=no">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ HÔM NAY ============ -->
+<section id="view-today" class="view">
+  <header class="top">
+    <div>
+      <div id="hello" class="hello"></div>
+      <h1 id="dateLabel"></h1>
+    </div>
+    <button id="backToday" class="pill" hidden>Hôm nay</button>
+  </header>
+
+  <div class="weekbar">
+    <button id="wPrev" class="arrow" aria-label="Tuần trước">‹</button>
+    <div id="strip" class="strip"></div>
+    <button id="wNext" class="arrow" aria-label="Tuần sau">›</button>
+  </div>
+
+  <div id="progressCard" class="card progress"></div>
+  <div id="list"></div>
+</section>
+
+<!-- ============ BÁO CÁO ============ -->
+<section id="view-report" class="view" hidden>
+  <header class="top">
+    <h1>Báo cáo</h1>
+    <div class="seg" id="rangeSeg">
+      <button data-range="7">7 ngày</button>
+      <button data-range="30">30 ngày</button>
+    </div>
+  </header>
+  <div id="report"></div>
+</section>
+
+<!-- ============ CÀI ĐẶT ============ -->
+<section id="view-settings" class="view" hidden>
+  <header class="top"><h1>Cài đặt</h1></header>
+
+  <div class="card">
+    <h3>Tông màu</h3>
+    <div id="themes" class="themes"></div>
+  </div>
+
+  <div class="card">
+    <h3>Giao diện</h3>
+    <div class="seg full" id="modeSeg">
+      <button data-mode="auto">Tự động</button>
+      <button data-mode="light">Sáng</button>
+      <button data-mode="dark">Tối</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Dữ liệu</h3>
+    <p class="hint">Dữ liệu lưu trên chính chiếc iPhone này. Hãy xuất file sao lưu thỉnh thoảng nhé.</p>
+    <div class="row-btns">
+      <button id="export" class="btn">Xuất sao lưu</button>
+      <button id="import" class="btn">Nhập sao lưu</button>
+    </div>
+    <input type="file" id="file" accept="application/json" hidden>
+    <button id="wipe" class="btn danger wide">Xoá toàn bộ dữ liệu</button>
+  </div>
+
+  <div class="card">
+    <h3>Cài lên màn hình chính</h3>
+    <p class="hint">Mở bằng Safari → nút Chia sẻ → “Thêm vào Màn hình chính”.</p>
+  </div>
+</section>
+
+<button id="fab" class="fab" aria-label="Thêm việc">
+  <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>
+</button>
+
+<nav class="tabbar">
+  <div class="tabs">
+    <button data-tab="today" class="on">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/></svg>
+      <span>Hôm nay</span>
+    </button>
+    <button data-tab="report">
+      <svg viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></svg>
+      <span>Báo cáo</span>
+    </button>
+    <button data-tab="settings">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      <span>Cài đặt</span>
+    </button>
+  </div>
+</nav>
+
+<!-- ============ THÊM / SỬA ============ -->
+<dialog id="sheet">
+  <form id="form" autocomplete="off">
+    <div class="grab"></div>
+    <h2 id="sheetTitle">Thêm việc</h2>
+
+    <label class="fld">Tên việc
+      <input id="fTitle" required maxlength="60" placeholder="Ví dụ: Uống nước">
+    </label>
+
+    <div class="fld">Biểu tượng
+      <div id="emojis" class="chips"></div>
+    </div>
+
+    <label class="fld">Giờ (tuỳ chọn)
+      <input id="fTime" type="time">
+    </label>
+
+    <div class="fld">Lặp lại
+      <div class="presets">
+        <button type="button" data-preset="all">Mỗi ngày</button>
+        <button type="button" data-preset="work">T2–T6</button>
+        <button type="button" data-preset="wknd">Cuối tuần</button>
+      </div>
+      <div id="days" class="days"></div>
+    </div>
+
+    <div class="sheet-actions">
+      <button type="button" id="del" class="btn danger" hidden>Xoá</button>
+      <span class="grow"></span>
+      <button type="button" id="cancel" class="btn">Huỷ</button>
+      <button type="submit" class="btn primary">Lưu</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
