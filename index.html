@@ -34,6 +34,7 @@
 
   <div id="progressCard" class="card progress"></div>
   <div id="nextCard"></div>
+  <div id="note"></div>
   <div id="list"></div>
 </section>
 
@@ -57,7 +58,13 @@
     <h3>Nhắc giờ</h3>
     <p class="hint" id="remindHint"></p>
     <button id="calBtn" class="btn primary wide"></button>
-    <p class="hint small">iPhone không cho app web tự báo chuông khi đã tắt app, nên nhắc giờ được gửi sang <b>Lịch iPhone</b> để chuông luôn đúng giờ. Sau khi đổi giờ hoặc thêm việc mới, bấm lại nút này (việc cũ sẽ được cập nhật, không bị trùng). Việc đã xoá cần xoá thủ công trong Lịch.</p>
+    <p class="hint small">Điện thoại không cho app web tự báo chuông khi đã tắt app, nên nhắc giờ được gửi sang <b>ứng dụng Lịch</b> (Google Calendar, Lịch iPhone…) để chuông luôn đúng giờ. Sau khi đổi giờ hoặc thêm việc mới, bấm lại nút này (việc cũ sẽ được cập nhật, không bị trùng). Việc đã xoá cần xoá thủ công trong Lịch. Dùng 2 điện thoại thì làm trên từng máy.</p>
+  </div>
+
+  <div class="card" id="installCard" hidden>
+    <h3>Cài app</h3>
+    <p class="hint" id="installHint"></p>
+    <button id="installBtn" class="btn primary wide" hidden>Cài app lên màn hình chính</button>
   </div>
 
   <div class="card">
@@ -76,13 +83,17 @@
 
   <div class="card">
     <h3>Dữ liệu</h3>
-    <p class="hint">Dữ liệu lưu trên chính chiếc iPhone này. Hãy xuất file sao lưu thỉnh thoảng nhé.</p>
+    <p class="hint">Dữ liệu lưu trên chính điện thoại này, mỗi máy có dữ liệu riêng. <span id="backupHint"></span></p>
     <div class="row-btns">
-      <button id="export" class="btn">Xuất sao lưu</button>
-      <button id="import" class="btn">Nhập sao lưu</button>
+      <button id="export" class="btn">Xuất / gửi sao lưu</button>
+      <button id="importMerge" class="btn">Gộp từ file</button>
     </div>
-    <input type="file" id="file" accept="application/json" hidden>
-    <button id="wipe" class="btn danger wide">Xoá toàn bộ dữ liệu</button>
+    <p class="hint small"><b>Dùng 2 điện thoại?</b> Ở máy A bấm “Xuất / gửi sao lưu” và gửi file sang máy B (Zalo, Drive, AirDrop…), rồi ở máy B bấm “Gộp từ file”. Làm ngược lại để máy A nhận thay đổi của máy B. Việc mới, chỉnh sửa và các lần tick của cả hai máy đều được giữ lại. Một lần bỏ tick ở máy này sẽ không xoá tick ở máy kia.</p>
+    <input type="file" id="file" accept="application/json,.json" hidden>
+    <div class="row-btns">
+      <button id="importReplace" class="btn danger">Ghi đè từ file</button>
+      <button id="wipe" class="btn danger">Xoá toàn bộ</button>
+    </div>
   </div>
 </section>
 

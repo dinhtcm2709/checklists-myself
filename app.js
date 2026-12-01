@@ -104,6 +104,8 @@ function readStorage() {
 function normalize(s) {
   if (!s || !Array.isArray(s.tasks) || !s.done || typeof s.done !== 'object') s = { tasks: [], done: {} };
   s.settings = Object.assign({ theme: 'pink', mode: 'auto' }, s.settings);
+  s.deleted = s.deleted && typeof s.deleted === 'object' ? s.deleted : {}; // id việc đã xoá -> thời điểm xoá (để gộp 2 máy)
+  s.lastBackup = Number(s.lastBackup) || 0;
   const first = Object.keys(s.done).sort()[0] || dateKey(new Date());
   s.tasks = s.tasks.filter((t) => t && t.id && t.title).map((t) => {
     const icon = ICONS[t.icon] ? t.icon : (LEGACY[t.emoji] || '');
@@ -113,9 +115,26 @@ function normalize(s) {
       remind: t.time ? remind : null,
       days: Array.isArray(t.days) && t.days.length ? t.days : [0, 1, 2, 3, 4, 5, 6],
       created: t.created || first,
+      updated: Number(t.updated) || 0,
     };
   });
   return s;
+}
+
+/* Gộp dữ liệu từ máy khác: việc theo id (bản mới hơn thắng), tick lấy hợp của cả hai */
+function mergeState(local, remote) {
+  const out = { tasks: [], done: {}, deleted: { ...local.deleted }, settings: local.settings, lastBackup: local.lastBackup };
+  Object.entries(remote.deleted).forEach(([id, ts]) => { if (!(out.deleted[id] >= ts)) out.deleted[id] = ts; });
+  const map = new Map();
+  [...local.tasks, ...remote.tasks].forEach((t) => {
+    const c = map.get(t.id);
+    if (!c || t.updated > c.updated) map.set(t.id, t);
+  });
+  out.tasks = [...map.values()].filter((t) => !(out.deleted[t.id] > t.updated));
+  new Set([...Object.keys(local.done), ...Object.keys(remote.done)]).forEach((k) => {
+    out.done[k] = [...new Set([...(local.done[k] || []), ...(remote.done[k] || [])])];
+  });
+  return out;
 }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
@@ -288,6 +307,8 @@ function renderToday() {
     </div>`;
 
   renderNext(st, set);
+  $('#note').innerHTML = backupDue()
+    ? `<button class="note">${ic('alert', 18)}<span>Bạn nên sao lưu dữ liệu để tránh mất. Chạm để mở Cài đặt.</span></button>` : '';
 
   const list = $('#list');
   if (!state.tasks.length) {
@@ -322,6 +343,7 @@ function toggleTask(id) {
   const set = new Set(state.done[key] || []);
   set.has(id) ? set.delete(id) : set.add(id);
   state.done[key] = [...set];
+  if (set.has(id) && navigator.vibrate) navigator.vibrate(12);
   save();
   renderToday();
 }
@@ -329,7 +351,7 @@ function toggleTask(id) {
 $('#list').addEventListener('click', (e) => {
   if (e.target.id === 'sample') {
     const today = dateKey(new Date());
-    SAMPLE.forEach(([title, icon, time, days, remind]) => state.tasks.push({ id: newId(), title, icon, time, days, remind, created: today }));
+    SAMPLE.forEach(([title, icon, time, days, remind]) => state.tasks.push({ id: newId(), title, icon, time, days, remind, created: today, updated: Date.now() }));
     save(); renderToday();
     return;
   }
@@ -358,7 +380,7 @@ function drawRemind() {
   if (!hasTime) pickedRemind = null;
   $('#remind').innerHTML = REMINDS.map(([v, label]) =>
     `<button type="button" data-remind="${v === null ? '' : v}" class="${v === pickedRemind ? 'on' : ''}"${hasTime ? '' : ' disabled'}>${label}</button>`).join('');
-  $('#remindSub').textContent = hasTime ? 'Nhắc qua Lịch iPhone: vào Cài đặt → Nhắc giờ để đồng bộ.' : 'Chọn giờ để bật nhắc giờ.';
+  $('#remindSub').textContent = hasTime ? 'Nhắc giờ qua ứng dụng Lịch: vào Cài đặt → Nhắc giờ để đồng bộ.' : 'Chọn giờ để bật nhắc giờ.';
 }
 function openSheet(task) {
   editingId = task ? task.id : null;
@@ -403,7 +425,7 @@ $('#form').addEventListener('submit', (e) => {
   if (!title) { $('#fTitle').focus(); return; }
   if (!pickedDays.length) { toast('Hãy chọn ít nhất một ngày'); return; }
   const time = $('#fTime').value;
-  const data = { title, time, icon: pickedIcon, days: [...pickedDays], remind: time ? pickedRemind : null };
+  const data = { title, time, icon: pickedIcon, days: [...pickedDays], remind: time ? pickedRemind : null, updated: Date.now() };
   if (editingId) Object.assign(state.tasks.find((t) => t.id === editingId), data);
   else state.tasks.push({ id: newId(), created: dateKey(new Date()), ...data });
   save();
@@ -416,6 +438,7 @@ $('#sheet').addEventListener('click', (e) => { if (e.target === $('#sheet')) $('
 $('#del').addEventListener('click', () => {
   if (!confirm('Xoá việc này? Lịch sử của việc này cũng sẽ biến mất khỏi báo cáo.')) return;
   state.tasks = state.tasks.filter((t) => t.id !== editingId);
+  state.deleted[editingId] = Date.now();
   Object.keys(state.done).forEach((k) => (state.done[k] = state.done[k].filter((id) => id !== editingId)));
   save();
   $('#sheet').close();
@@ -604,7 +627,7 @@ async function sendToCalendar() {
   if (!remindTasks().length) { toast('Chưa có việc nào bật nhắc giờ'); return; }
   const text = buildICS();
   const name = 'checklist-nhac-gio.ics';
-  // 1) Share sheet của iOS (có "Lịch")
+  // 1) Menu chia sẻ của điện thoại (chọn ứng dụng Lịch)
   try {
     const file = new File([text], name, { type: 'text/calendar' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -612,7 +635,7 @@ async function sendToCalendar() {
       return;
     }
   } catch (e) { if (e && e.name === 'AbortError') return; }
-  // 2) Mở trực tiếp để Safari hiện hộp thoại "Thêm vào Lịch"
+  // 2) Mở trực tiếp để trình duyệt hiện hộp thoại "Thêm vào Lịch"
   try {
     const w = window.open('data:text/calendar;charset=utf-8,' + encodeURIComponent(text), '_blank');
     if (w) return;
@@ -634,10 +657,47 @@ function renderSettings() {
   $$('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.settings.mode));
   const n = remindTasks().length;
   $('#remindHint').textContent = n
-    ? `Có ${n} việc đang bật nhắc giờ. Bấm nút dưới để thêm hoặc cập nhật trong Lịch iPhone.`
+    ? `Có ${n} việc đang bật nhắc giờ. Bấm nút dưới để thêm hoặc cập nhật trong ứng dụng Lịch.`
     : 'Chưa có việc nào bật nhắc giờ. Mở một việc (có đặt giờ) rồi chọn “Nhắc trước”.';
-  $('#calBtn').innerHTML = `${ic('calendar', 18)}<span>Thêm nhắc giờ vào Lịch iPhone</span>`;
+  $('#calBtn').innerHTML = `${ic('calendar', 18)}<span>Thêm nhắc giờ vào Lịch</span>`;
   $('#calBtn').disabled = !n;
+
+  const days = daysSinceBackup();
+  $('#backupHint').textContent = !state.tasks.length ? ''
+    : state.lastBackup ? `Sao lưu gần nhất: ${days === 0 ? 'hôm nay' : days + ' ngày trước'}.` : 'Bạn chưa sao lưu lần nào.';
+  renderInstall();
+}
+
+/* ----- Cài app (khác nhau giữa iPhone / Android) ----- */
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function renderInstall() {
+  const card = $('#installCard');
+  if (isStandalone()) { card.hidden = true; return; }
+  card.hidden = false;
+  $('#installBtn').hidden = !installEvt;
+  $('#installHint').textContent = installEvt ? 'Cài app để mở nhanh từ màn hình chính và chạy toàn màn hình.'
+    : isIOS() ? 'Mở bằng Safari → nút Chia sẻ → “Thêm vào Màn hình chính”.'
+    : 'Mở menu ⋮ của Chrome → “Cài đặt ứng dụng” hoặc “Thêm vào màn hình chính”.';
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (tab === 'settings') renderInstall(); });
+window.addEventListener('appinstalled', () => { installEvt = null; if (tab === 'settings') renderInstall(); toast('Đã cài app'); });
+$('#installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt();
+  await installEvt.userChoice.catch(() => {});
+  installEvt = null;
+  renderInstall();
+});
+
+/* ----- Sao lưu / gộp dữ liệu giữa các máy ----- */
+const daysSinceBackup = () => (state.lastBackup ? Math.floor((Date.now() - state.lastBackup) / 864e5) : 0);
+function backupDue() {
+  if (!state.tasks.length) return false;
+  if (state.lastBackup) return daysSinceBackup() >= 14;
+  const first = state.tasks.map((t) => t.created).sort()[0];
+  return Math.round((parseKey(dateKey(new Date())) - parseKey(first)) / 864e5) >= 7;
 }
 $('#themes').addEventListener('click', (e) => {
   const b = e.target.closest('[data-theme]');
@@ -651,25 +711,48 @@ $('#modeSeg').addEventListener('click', (e) => {
   state.settings.mode = b.dataset.mode;
   save(); applyTheme(); renderSettings();
 });
-$('#export').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+$('#export').addEventListener('click', async () => {
+  state.lastBackup = Date.now();
+  save();
+  const text = JSON.stringify(state, null, 2);
+  const name = `checklist-${dateKey(new Date())}.json`;
+  try { // gửi thẳng sang máy khác qua menu chia sẻ (Zalo, Drive, AirDrop...)
+    const file = new File([text], name, { type: 'application/json' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Sao lưu Checklist' });
+      renderSettings();
+      return;
+    }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `checklist-${dateKey(new Date())}.json`;
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  renderSettings();
+  toast('Đã tải file sao lưu');
 });
-$('#import').addEventListener('click', () => $('#file').click());
+let importMode = 'merge';
+$('#importMerge').addEventListener('click', () => { importMode = 'merge'; $('#file').click(); });
+$('#importReplace').addEventListener('click', () => { importMode = 'replace'; $('#file').click(); });
 $('#file').addEventListener('change', async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
   try {
-    const s = JSON.parse(await f.text());
-    if (!Array.isArray(s.tasks) || !s.done || typeof s.done !== 'object') throw new Error('bad');
-    if (!confirm('Ghi đè toàn bộ dữ liệu hiện tại bằng file này?')) return;
-    state = normalize(s);
-    save(); applyTheme(); renderAll(); toast('Đã nhập dữ liệu');
+    const raw = JSON.parse(await f.text());
+    if (!Array.isArray(raw.tasks) || !raw.done || typeof raw.done !== 'object') throw new Error('bad');
+    const remote = normalize(raw);
+    if (importMode === 'merge') {
+      const before = state.tasks.length;
+      state = normalize(mergeState(state, remote));
+      save(); applyTheme(); renderAll();
+      toast(`Đã gộp dữ liệu (${state.tasks.length - before >= 0 ? '+' : ''}${state.tasks.length - before} việc)`);
+    } else {
+      if (!confirm('Ghi đè toàn bộ dữ liệu hiện tại bằng file này?')) return;
+      state = remote;
+      save(); applyTheme(); renderAll(); toast('Đã ghi đè dữ liệu');
+    }
   } catch (err) { toast('File không hợp lệ'); }
 });
 $('#wipe').addEventListener('click', () => {
@@ -693,7 +776,13 @@ setInterval(() => {
   if (tab === 'today' && !document.hidden && !$('#sheet').open) renderToday();
 }, 60000);
 
+$('#note').addEventListener('click', () => setTab('settings'));
+
 applyTheme();
 setTab('today');
+// xin trình duyệt giữ dữ liệu lâu dài (giảm nguy cơ bị dọn khi thiếu bộ nhớ)
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+// lối tắt "Thêm việc" từ icon app (Android: nhấn giữ icon)
+if (new URLSearchParams(location.search).has('add')) { openSheet(null); history.replaceState(null, '', location.pathname); }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

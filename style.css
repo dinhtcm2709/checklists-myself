@@ -114,6 +114,9 @@ ul.tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .next.warn .itile { background: color-mix(in srgb, var(--danger) 14%, var(--card)); color: var(--danger); }
 .next.warn .lbl { color: var(--danger); font-weight: 600; }
 .hint.small { font-size: 12.5px; margin: 12px 0 0; }
+.note { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; margin-bottom: 10px; padding: 12px 14px; border-radius: var(--r); background: var(--soft); color: var(--accent-2); font-size: 14px; font-weight: 500; }
+.row-btns + .hint.small, .hint.small + input + .row-btns { margin-top: 12px; }
+.row-btns .danger { font-size: 14px; }
 #calBtn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .btn:disabled { opacity: .45; }
 .more { flex: none; width: 44px; height: 44px; color: var(--muted); font-size: 20px; letter-spacing: 1px; }
